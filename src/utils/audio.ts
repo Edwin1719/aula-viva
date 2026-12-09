@@ -40,6 +40,9 @@ export interface OutputAudioMetrics {
   isPlaying: boolean;
 }
 
+// Shared silent frame: a stable reference lets React skip no-op updates.
+export const SILENT_BARS: number[] = new Array(16).fill(0);
+
 export class LiveAudioPlayer {
   private ctx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
@@ -149,7 +152,7 @@ export class LiveAudioPlayer {
       this.levelSmooth *= 0.82;
       return {
         level: this.levelSmooth < 0.01 ? 0 : this.levelSmooth,
-        bars: new Array(16).fill(0),
+        bars: SILENT_BARS,
         isPlaying: false,
       };
     }

@@ -21,6 +21,7 @@ export interface TutorPersona {
   styleDescription: string;
   systemStyle: string;
   avatarModelUrl?: string;
+  avatarImageUrl?: string;
   accentColor: string;
   suggestedTopics: string[];
 }

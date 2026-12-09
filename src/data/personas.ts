@@ -7,6 +7,10 @@ const AVATAR_MODELS = {
   sebastian: "/avatars/sebastian.vrm",
 } as const;
 
+const AVATAR_IMAGES = {
+  edwin: "/avatars/edwin.webp",
+} as const;
+
 export const VOICE_OPTIONS: Array<{
   id: TutorVoiceName;
   label: string;
@@ -81,6 +85,23 @@ export const TUTOR_PERSONAS: TutorPersona[] = [
       "Preparación de examen universitario",
       "Lógica formal y demostraciones",
       "Economía y teoría de juegos",
+    ],
+  },
+  {
+    id: "edwin",
+    name: "Edwin Quintero",
+    role: "IA, Software y Automatización",
+    defaultVoice: "Puck",
+    styleDescription: "Cercano y práctico. Ideal para IA, desarrollo y llevar ideas a producción.",
+    systemStyle:
+      "Eres cercano, práctico y directo; explicas con ejemplos reales, propones pasos concretos y ayudas a llevar las ideas a producción sin perder el rigor técnico.",
+    avatarImageUrl: AVATAR_IMAGES.edwin,
+    accentColor: "#14B8A6",
+    suggestedTopics: [
+      "IA y Gemini Live",
+      "Desarrollo web con React",
+      "Arquitectura de software",
+      "Automatización con Python",
     ],
   },
 ];

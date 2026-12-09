@@ -25,6 +25,7 @@ import type {
   VisualSourceMode,
 } from "../types/tutor";
 import { MathMarkdown } from "./MathMarkdown";
+import TutorAvatarImage from "./TutorAvatarImage";
 import { getPersonaInitials } from "../utils/persona";
 
 const TutorAvatar3D = lazy(() => import("./TutorAvatar3D"));
@@ -141,6 +142,31 @@ export const TutorStage: React.FC<TutorStageProps> = ({
         : "Observando cámara"
       : stateInfo.label;
 
+  const renderAvatar = (compact: boolean, fallback: React.ReactNode) => {
+    if (persona.avatarImageUrl && !persona.avatarModelUrl) {
+      return (
+        <TutorAvatarImage
+          persona={persona}
+          avatarState={avatarState}
+          outputLevel={outputLevel}
+          micLevel={micLevel}
+          compact={compact}
+        />
+      );
+    }
+
+    return (
+      <Suspense fallback={fallback}>
+        <TutorAvatar3D
+          persona={persona}
+          avatarState={avatarState}
+          lipSyncAudio={lipSyncAudio}
+          fallbackLevel={outputLevel}
+        />
+      </Suspense>
+    );
+  };
+
   const activeBoard = useMemo(() => {
     for (let i = transcript.length - 1; i >= 0; i--) {
       const msg = transcript[i];
@@ -245,30 +271,22 @@ export const TutorStage: React.FC<TutorStageProps> = ({
       {/* Center Stage: 3D Avatar + Acoustic Presence + Optional Live Whiteboard */}
       {compact ? (
         <div className="relative h-full w-full overflow-hidden rounded-lg">
-          <Suspense
-            fallback={
-              <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950">
-                <span
-                  aria-hidden="true"
-                  className="flex h-14 w-14 items-center justify-center rounded-full border text-lg font-semibold"
-                  style={{
-                    backgroundColor: `${persona.accentColor}22`,
-                    borderColor: `${persona.accentColor}66`,
-                    color: persona.accentColor,
-                  }}
-                >
-                  {getPersonaInitials(persona.name)}
-                </span>
-              </div>
-            }
-          >
-            <TutorAvatar3D
-              persona={persona}
-              avatarState={avatarState}
-              lipSyncAudio={lipSyncAudio}
-              fallbackLevel={outputLevel}
-            />
-          </Suspense>
+          {renderAvatar(
+            true,
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950">
+              <span
+                aria-hidden="true"
+                className="flex h-14 w-14 items-center justify-center rounded-full border text-lg font-semibold"
+                style={{
+                  backgroundColor: `${persona.accentColor}22`,
+                  borderColor: `${persona.accentColor}66`,
+                  color: persona.accentColor,
+                }}
+              >
+                {getPersonaInitials(persona.name)}
+              </span>
+            </div>
+          )}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 to-transparent px-3 pb-2 pt-6">
             <span className="text-xs font-medium text-slate-200">
               {persona.name}
@@ -305,24 +323,16 @@ export const TutorStage: React.FC<TutorStageProps> = ({
                     : "h-64 w-80 sm:h-72 sm:w-96 md:h-80 md:w-[420px]"
                 }`}
               >
-                <Suspense
-                  fallback={
-                    <div className="flex h-full w-full flex-col items-center justify-center bg-slate-900 p-6 text-center">
-                      <BookOpen className="mb-3 h-10 w-10 text-sky-400" />
-                      <p className="font-display text-lg font-semibold text-white">
-                        {persona.name}
-                      </p>
-                      <p className="text-xs text-slate-400">{persona.role}</p>
-                    </div>
-                  }
-                >
-                  <TutorAvatar3D
-                    persona={persona}
-                    avatarState={avatarState}
-                    lipSyncAudio={lipSyncAudio}
-                    fallbackLevel={outputLevel}
-                  />
-                </Suspense>
+                {renderAvatar(
+                  false,
+                  <div className="flex h-full w-full flex-col items-center justify-center bg-slate-900 p-6 text-center">
+                    <BookOpen className="mb-3 h-10 w-10 text-sky-400" />
+                    <p className="font-display text-lg font-semibold text-white">
+                      {persona.name}
+                    </p>
+                    <p className="text-xs text-slate-400">{persona.role}</p>
+                  </div>
+                )}
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/50 via-transparent to-transparent" />
               </div>
             </div>

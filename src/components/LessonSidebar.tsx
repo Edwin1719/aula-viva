@@ -50,7 +50,7 @@ function formatTime(ts: number): string {
   });
 }
 
-export const LessonSidebar: React.FC<LessonSidebarProps> = ({
+export const LessonSidebar = React.memo(function LessonSidebar({
   activeTab,
   onTabChange,
   config,
@@ -62,7 +62,7 @@ export const LessonSidebar: React.FC<LessonSidebarProps> = ({
   onCaptureSnapshot,
   isConnected,
   visualMode,
-}) => {
+}: LessonSidebarProps) {
   const [draftText, setDraftText] = useState("");
   const [topicInput, setTopicInput] = useState(config.topic);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
@@ -459,4 +459,4 @@ export const LessonSidebar: React.FC<LessonSidebarProps> = ({
       )}
     </aside>
   );
-};
+});

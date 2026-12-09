@@ -1,4 +1,11 @@
-import { closeSync, existsSync, openSync, readSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TUTOR_PERSONAS } from "../src/data/personas";
@@ -39,10 +46,9 @@ function boneCount(json: Record<string, any>): number {
 }
 
 describe("avatar assets", () => {
-  for (const persona of TUTOR_PERSONAS) {
+  for (const persona of TUTOR_PERSONAS.filter((item) => item.avatarModelUrl)) {
     it(`${persona.id} has a VRM with lip-sync expressions`, () => {
-      const url = persona.avatarModelUrl;
-      if (!url) throw new Error(`Missing avatarModelUrl for ${persona.id}`);
+      const url = persona.avatarModelUrl as string;
 
       const filePath = resolve("public", url.replace(/^\//, ""));
       expect(existsSync(filePath)).toBe(true);
@@ -68,4 +74,20 @@ describe("avatar assets", () => {
       true
     );
   });
+});
+
+describe("2D avatar assets", () => {
+  for (const persona of TUTOR_PERSONAS.filter((item) => item.avatarImageUrl)) {
+    it(`${persona.id} has a WebP portrait`, () => {
+      const url = persona.avatarImageUrl as string;
+      const filePath = resolve("public", url.replace(/^\//, ""));
+
+      expect(existsSync(filePath)).toBe(true);
+      expect(statSync(filePath).size).toBeGreaterThan(20_000);
+
+      const header = readFileSync(filePath).subarray(0, 12);
+      expect(header.toString("ascii", 0, 4)).toBe("RIFF");
+      expect(header.toString("ascii", 8, 12)).toBe("WEBP");
+    });
+  }
 });

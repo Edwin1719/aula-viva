@@ -14,9 +14,13 @@ import {
 } from "../utils/audio";
 import {
   appendTranscriptChunk,
+  appendTranscriptMessage,
   finalizeOpenTranscripts as finalizeAllOpenTranscripts,
   updateLiveCaption,
 } from "../utils/transcript";
+
+// The UI transitions run at 75-150 ms, so ~15 fps of state updates is enough.
+const VISUAL_PUBLISH_INTERVAL_MS = 66;
 
 interface ServerWsMessage {
   type: string;
@@ -54,7 +58,7 @@ export function useLiveTutor(initialConfig: LessonConfig) {
 
   // Refs for WebSocket, audio/video streams, and state accessed inside callbacks
   const wsRef = useRef<WebSocket | null>(null);
-  const playerRef = useRef<LiveAudioPlayer>(new LiveAudioPlayer());
+  const [player] = useState(() => new LiveAudioPlayer());
   const micStreamRef = useRef<MediaStream | null>(null);
   const micCtxRef = useRef<AudioContext | null>(null);
   const micProcessorRef = useRef<ScriptProcessorNode | null>(null);
@@ -73,6 +77,11 @@ export function useLiveTutor(initialConfig: LessonConfig) {
   const configRef = useRef(config);
   const isThinkingRef = useRef(false);
   const micLevelRef = useRef(0);
+  const publishedMetricsRef = useRef({
+    mic: 0,
+    avatarState: "idle" as TutorAvatarState,
+    playing: false,
+  });
 
   useEffect(() => {
     isMutedRef.current = isMuted;
@@ -151,12 +160,14 @@ export function useLiveTutor(initialConfig: LessonConfig) {
       }
       micStreamRef.current = null;
     }
-    if (micCtxRef.current && micCtxRef.current.state !== "closed") {
-      await micCtxRef.current.close();
-      micCtxRef.current = null;
-    }
+    // Detach before awaiting so a session started meanwhile keeps its context.
+    const micContext = micCtxRef.current;
+    micCtxRef.current = null;
     micLevelRef.current = 0;
     setMicLevel(0);
+    if (micContext && micContext.state !== "closed") {
+      await micContext.close();
+    }
   }, []);
 
   const captureFrameBase64 = useCallback(
@@ -389,8 +400,8 @@ export function useLiveTutor(initialConfig: LessonConfig) {
     setLiveCaption(null);
     finalizeOpenTranscripts();
 
-    await playerRef.current.setPaused(false);
-    playerRef.current.interrupt();
+    await player.setPaused(false);
+    player.interrupt();
     await stopMicCapture();
 
     if (wsRef.current) {
@@ -408,6 +419,29 @@ export function useLiveTutor(initialConfig: LessonConfig) {
     setAvatarState("idle");
   }, [finalizeOpenTranscripts, stopMicCapture]);
 
+  // Single teardown for a live session that ends without the user stopping it.
+  // Ignores sockets already replaced by a newer session.
+  const endLiveSession = useCallback(
+    (ws: WebSocket) => {
+      if (wsRef.current !== ws) return;
+      wsRef.current = null;
+      setIsConnecting(false);
+      setIsConnected(false);
+      setIsAudioPaused(false);
+      isThinkingRef.current = false;
+      finalizeOpenTranscripts();
+      player.interrupt();
+      void player.setPaused(false);
+      void stopMicCapture();
+      try {
+        ws.close();
+      } catch {
+        // Ignore teardown errors
+      }
+    },
+    [finalizeOpenTranscripts, stopMicCapture]
+  );
+
   const startSession = useCallback(
     async (overrideConfig?: LessonConfig) => {
       const targetConfig = overrideConfig ?? configRef.current;
@@ -415,10 +449,10 @@ export function useLiveTutor(initialConfig: LessonConfig) {
       setIsConnecting(true);
       setIsAudioPaused(false);
       setSessionSeconds(0);
-      const audioContext = await playerRef.current.ensureContext();
-      await playerRef.current.setPaused(false);
+      const audioContext = await player.ensureContext();
+      await player.setPaused(false);
 
-      const stream = playerRef.current.getMediaStream();
+      const stream = player.getMediaStream();
       if (stream) {
         setLipSyncAudio((prev) =>
           prev?.audioContext === audioContext && prev.stream === stream
@@ -446,6 +480,7 @@ export function useLiveTutor(initialConfig: LessonConfig) {
           // Ignore
         }
       }
+      wsRef.current = null;
 
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${protocol}//${window.location.host}/ws/live`);
@@ -497,7 +532,7 @@ export function useLiveTutor(initialConfig: LessonConfig) {
           case "audio": {
             if (msg.data) {
               isThinkingRef.current = false;
-              void playerRef.current.enqueuePcm24k(msg.data);
+              void player.enqueuePcm24k(msg.data);
             }
             break;
           }
@@ -522,7 +557,7 @@ export function useLiveTutor(initialConfig: LessonConfig) {
             break;
           }
           case "interrupted": {
-            playerRef.current.interrupt();
+            player.interrupt();
             isThinkingRef.current = false;
             finalizeOpenTranscripts();
             break;
@@ -543,10 +578,7 @@ export function useLiveTutor(initialConfig: LessonConfig) {
             break;
           }
           case "session_closed": {
-            isThinkingRef.current = false;
-            setIsConnecting(false);
-            setIsConnected(false);
-            finalizeOpenTranscripts();
+            endLiveSession(ws);
             break;
           }
           default:
@@ -555,20 +587,19 @@ export function useLiveTutor(initialConfig: LessonConfig) {
       };
 
       ws.onerror = () => {
-        setIsConnecting(false);
-        setIsConnected(false);
+        if (wsRef.current !== ws) return;
         setErrorMsg("No se pudo establecer la conexión WebSocket con el servidor.");
+        endLiveSession(ws);
       };
 
       ws.onclose = () => {
-        setIsConnecting(false);
-        setIsConnected(false);
-        isThinkingRef.current = false;
+        endLiveSession(ws);
       };
     },
     [
       appendOrUpdateTranscript,
       captureFrameBase64,
+      endLiveSession,
       finalizeOpenTranscripts,
       startMicCapture,
     ]
@@ -627,7 +658,7 @@ export function useLiveTutor(initialConfig: LessonConfig) {
   const toggleAudioPause = useCallback(async () => {
     const next = !isAudioPausedRef.current;
     setIsAudioPaused(next);
-    await playerRef.current.setPaused(next);
+    await player.setPaused(next);
   }, []);
 
   const sendTextMessage = useCallback(
@@ -639,16 +670,15 @@ export function useLiveTutor(initialConfig: LessonConfig) {
         return;
       }
       finalizeOpenTranscripts();
-      setTranscript((prev) => [
-        ...prev,
-        {
+      setTranscript((prev) =>
+        appendTranscriptMessage(prev, {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           speaker: "user",
           text,
           timestamp: Date.now(),
           isFinal: true,
-        },
-      ]);
+        })
+      );
       isThinkingRef.current = true;
       wsRef.current.send(JSON.stringify({ type: "text", text }));
     },
@@ -678,17 +708,16 @@ export function useLiveTutor(initialConfig: LessonConfig) {
         customPrompt?.trim() ||
         "Acabo de capturar una instantánea de alta resolución. Obsérvala con detalle, verifica si se lee con nitidez y ayúdame con ella.";
 
-      setTranscript((prev) => [
-        ...prev,
-        {
+      setTranscript((prev) =>
+        appendTranscriptMessage(prev, {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           speaker: "user",
           text: promptText,
           timestamp: Date.now(),
           isFinal: true,
           snapshotDataUrl: frame.dataUrl,
-        },
-      ]);
+        })
+      );
 
       isThinkingRef.current = true;
       wsRef.current.send(
@@ -711,36 +740,55 @@ export function useLiveTutor(initialConfig: LessonConfig) {
     return () => window.clearInterval(timer);
   }, [isConnected]);
 
-  // 60fps audio amplitude & avatar state loop
+  // Audio amplitude & avatar state loop, publishing at ~15 fps and skipping
+  // no-op updates so idle sessions do not re-render the tree at all.
   useEffect(() => {
     let active = true;
-    const tick = () => {
+    let lastPublish = 0;
+    const tick = (now: number) => {
       if (!active) return;
-      const metrics = playerRef.current.getOutputMetrics();
-      setOutputLevel(metrics.level);
-      setOutputBars(metrics.bars);
-      setMicLevel(micLevelRef.current);
 
-      let nextState: TutorAvatarState = "listening";
-      if (isConnectingRef.current) {
-        nextState = "connecting";
-      } else if (!isConnectedRef.current) {
-        nextState = "idle";
-      } else if (isAudioPausedRef.current) {
-        nextState = "paused";
-      } else if (metrics.isPlaying) {
-        nextState = "speaking";
-      } else if (isObservingPulse) {
-        nextState = "observing";
-      } else if (isThinkingRef.current) {
-        nextState = "thinking";
-      } else if (!isMutedRef.current && micLevelRef.current > 0.08) {
-        nextState = "listening";
-      } else if (visualModeRef.current !== "off") {
-        nextState = "observing";
+      if (now - lastPublish >= VISUAL_PUBLISH_INTERVAL_MS) {
+        lastPublish = now;
+        const metrics = player.getOutputMetrics();
+        const published = publishedMetricsRef.current;
+
+        if (metrics.isPlaying || published.playing) {
+          published.playing = metrics.isPlaying;
+          setOutputLevel(metrics.level);
+          setOutputBars(metrics.bars);
+        }
+
+        const mic = micLevelRef.current;
+        if (mic !== published.mic) {
+          published.mic = mic;
+          setMicLevel(mic);
+        }
+
+        let nextState: TutorAvatarState = "listening";
+        if (isConnectingRef.current) {
+          nextState = "connecting";
+        } else if (!isConnectedRef.current) {
+          nextState = "idle";
+        } else if (isAudioPausedRef.current) {
+          nextState = "paused";
+        } else if (metrics.isPlaying) {
+          nextState = "speaking";
+        } else if (isObservingPulse) {
+          nextState = "observing";
+        } else if (isThinkingRef.current) {
+          nextState = "thinking";
+        } else if (!isMutedRef.current && mic > 0.08) {
+          nextState = "listening";
+        } else if (visualModeRef.current !== "off") {
+          nextState = "observing";
+        }
+
+        if (nextState !== published.avatarState) {
+          published.avatarState = nextState;
+          setAvatarState(nextState);
+        }
       }
-
-      setAvatarState(nextState);
 
       rafRef.current = window.requestAnimationFrame(tick);
     };
@@ -753,12 +801,15 @@ export function useLiveTutor(initialConfig: LessonConfig) {
     };
   }, [isObservingPulse]);
 
+  const clearError = useCallback(() => setErrorMsg(null), []);
+  const clearTranscript = useCallback(() => setTranscript([]), []);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
       stopVisualCapture();
       void stopMicCapture();
-      void playerRef.current.dispose();
+      void player.dispose();
       if (wsRef.current) {
         wsRef.current.close();
       }
@@ -775,9 +826,9 @@ export function useLiveTutor(initialConfig: LessonConfig) {
     visualMode,
     availableCameras,
     errorMsg,
-    clearError: () => setErrorMsg(null),
+    clearError,
     transcript,
-    clearTranscript: () => setTranscript([]),
+    clearTranscript,
     liveCaption,
     avatarState,
     outputLevel,

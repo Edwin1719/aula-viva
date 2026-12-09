@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, X } from "lucide-react";
 import { ControlBar } from "./components/ControlBar";
 import { LessonSidebar, type SidebarTab } from "./components/LessonSidebar";
 import { TutorStage } from "./components/TutorStage";
 import { TUTOR_PERSONAS } from "./data/personas";
 import { useLiveTutor } from "./hooks/useLiveTutor";
+import type { LessonConfig } from "./types/tutor";
 
 export default function App() {
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("lesson");
@@ -51,6 +52,13 @@ export default function App() {
     () =>
       TUTOR_PERSONAS.find((p) => p.id === config.personaId) ?? TUTOR_PERSONAS[0],
     [config.personaId]
+  );
+
+  const handleUpdateConfig = useCallback(
+    (partial: Partial<LessonConfig>) => {
+      void updateLessonConfig(partial);
+    },
+    [updateLessonConfig]
   );
 
   // Switch automatically to live transcript once the class connects
@@ -190,7 +198,7 @@ export default function App() {
             activeTab={sidebarTab}
             onTabChange={setSidebarTab}
             config={config}
-            onUpdateConfig={(partial) => void updateLessonConfig(partial)}
+            onUpdateConfig={handleUpdateConfig}
             activePersona={activePersona}
             transcript={transcript}
             onClearTranscript={clearTranscript}

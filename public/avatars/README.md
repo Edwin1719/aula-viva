@@ -1,8 +1,9 @@
-# 3D tutor avatars
+# Tutor avatar assets
 
-All four tutor avatars are Microsoft Rocketbox models, converted from the
+The four 3D tutor avatars are Microsoft Rocketbox models, converted from the
 original FBX assets to VRM 0.x by
-[Shapeweld](https://shapeweld.com/free-vrm-models/rocketbox).
+[Shapeweld](https://shapeweld.com/free-vrm-models/rocketbox). The `edwin`
+persona uses a 2D portrait instead.
 
 | Archivo | Persona | Modelo Rocketbox |
 |---|---|---|
@@ -16,6 +17,13 @@ original FBX assets to VRM 0.x by
 - Source: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)
 - License: MIT — see [`Rocketbox-LICENSE.md`](./Rocketbox-LICENSE.md)
 - Conversion: Shapeweld's public Rocketbox VRM catalogue
+
+## Avatar 2D
+
+`edwin.webp` is a 1024×1024 WebP portrait for the `edwin` persona, rendered by
+`TutorAvatarImage`. It animates with CSS (breathing, voice-reactive scale and
+glow) but has no visemes, blink or head bones: those require a VRM. `Edwin.png`
+is the original source image and is not referenced by the app.
 
 ## Compatibilidad
 

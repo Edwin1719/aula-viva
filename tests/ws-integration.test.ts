@@ -70,12 +70,16 @@ interface TestServer {
   close: () => Promise<void>;
 }
 
-async function startTestServer(apiKey = "test-key"): Promise<TestServer> {
+async function startTestServer(
+  apiKey = "test-key",
+  maxConnections?: number
+): Promise<TestServer> {
   const fake = createFakeLive();
   const { server, wss } = await createTutorServer({
     liveClient: fake.liveClient,
     apiKey,
     serveClient: false,
+    maxConnections,
   });
 
   const listening = deferred<void>();
@@ -106,6 +110,25 @@ function openSocket(port: number): Promise<WebSocket> {
   socket.once("open", () => connecting.resolve(socket));
   socket.once("error", connecting.reject);
   return connecting.promise;
+}
+
+function upgradeStatus(
+  port: number,
+  origin: string,
+  path = "/ws/live"
+): Promise<number> {
+  const result = deferred<number>();
+  const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`, { origin });
+  socket.once("open", () => {
+    socket.close();
+    result.reject(new Error("Expected the upgrade to be rejected"));
+  });
+  socket.once("unexpected-response", (_req, res) => {
+    res.resume();
+    result.resolve(res.statusCode ?? 0);
+  });
+  socket.once("error", result.reject);
+  return result.promise;
 }
 
 function trackMessages(socket: WebSocket) {
@@ -195,6 +218,10 @@ describe("WebSocket integration", () => {
     const connectParams = testServer.fake.getConnectParams();
     expect(connectParams?.model).toBe("gemini-4-live");
     expect(connectParams?.config.systemInstruction).toContain("Álgebra lineal");
+    expect(connectParams?.config.contextWindowCompression).toEqual({
+      slidingWindow: {},
+    });
+    expect(connectParams?.config.sessionResumption).toEqual({});
     expect(
       connectParams?.config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName
     ).toBe("Puck");
@@ -394,13 +421,57 @@ describe("WebSocket integration", () => {
     });
   });
 
-  it("relays Gemini errors and session closes", async () => {
+  it("rejects cross-origin upgrades and accepts same-origin ones", async () => {
+    testServer = await startTestServer();
+    const port = testServer.port;
+
+    expect(await upgradeStatus(port, "https://evil.example")).toBe(403);
+    expect(
+      await upgradeStatus(port, `http://127.0.0.1:${port}`, "/not-live")
+    ).toBe(404);
+
+    const connected = deferred<WebSocket>();
+    const sameOrigin = new WebSocket(`ws://127.0.0.1:${port}/ws/live`, {
+      origin: `http://127.0.0.1:${port}`,
+    });
+    sameOrigin.once("open", () => connected.resolve(sameOrigin));
+    sameOrigin.once("error", connected.reject);
+    socket = await connected.promise;
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it("closes connections whose message exceeds the payload limit", async () => {
+    testServer = await startTestServer();
+    socket = await openSocket(testServer.port);
+
+    const closed = deferred<number>();
+    socket.once("close", (code) => closed.resolve(code));
+    socket.send("x".repeat(3 * 1024 * 1024));
+    expect(await closed.promise).toBe(1009);
+  });
+
+  it("rejects connections above the configured limit", async () => {
+    testServer = await startTestServer("test-key", 1);
+    socket = await openSocket(testServer.port);
+    await vi.waitFor(() => {
+      expect(testServer!.wss.clients.size).toBe(1);
+    });
+
+    expect(
+      await upgradeStatus(
+        testServer.port,
+        `http://127.0.0.1:${testServer.port}`
+      )
+    ).toBe(503);
+  });
+
+  it("reports Gemini errors and resumes the session after an unexpected close", async () => {
     testServer = await startTestServer();
     socket = await openSocket(testServer.port);
     const messages = trackMessages(socket);
 
-    socket.send(JSON.stringify({ type: "start", config: {} }));
-    await messages.next((message) => message.type === "ready");
+    socket.send(JSON.stringify({ type: "start", config: { topic: "Álgebra" } }));
+    const firstReady = await messages.next((message) => message.type === "ready");
 
     const callbacks = testServer.fake.getCallbacks();
     callbacks!.onerror({ message: "fallo de prueba" });
@@ -409,13 +480,25 @@ describe("WebSocket integration", () => {
       message: "fallo de prueba",
     });
 
-    callbacks!.onclose({ code: 1000, reason: "fin" });
-    expect(
-      await messages.next((message) => message.type === "session_closed")
-    ).toEqual({
-      type: "session_closed",
-      code: 1000,
-      reason: "fin",
+    // The server keeps the newest handle and reconnects with it on close.
+    callbacks!.onmessage({
+      sessionResumptionUpdate: { resumable: true, newHandle: "handle-1" },
     });
+    callbacks!.onclose({ code: 1006, reason: "reset" });
+
+    await vi.waitFor(() => {
+      expect(testServer!.fake.connect).toHaveBeenCalledTimes(2);
+    });
+    expect(testServer.fake.getConnectParams()?.config.sessionResumption).toEqual({
+      handle: "handle-1",
+    });
+
+    const resumedReady = await messages.next(
+      (message) => message.type === "ready"
+    );
+    expect(resumedReady.config).toEqual(firstReady.config);
+
+    // Resuming must continue the class, not greet the student again.
+    expect(testServer.fake.session.sendClientContent).toHaveBeenCalledTimes(1);
   });
 });

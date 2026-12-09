@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   appendTranscriptChunk,
+  appendTranscriptMessage,
   finalizeOpenTranscripts,
+  MAX_TRANSCRIPT_MESSAGES,
   updateLiveCaption,
 } from "../src/utils/transcript";
 import type { TranscriptMessage } from "../src/types/tutor";
@@ -63,6 +65,27 @@ describe("appendTranscriptChunk", () => {
   it("returns the same array for an empty chunk", () => {
     const previous = [openMessage("user", "Hola")];
     expect(appendTranscriptChunk(previous, "user", "")).toBe(previous);
+  });
+});
+
+describe("appendTranscriptMessage", () => {
+  it("keeps only the most recent messages", () => {
+    let messages: TranscriptMessage[] = [];
+    const total = MAX_TRANSCRIPT_MESSAGES + 5;
+
+    for (let i = 0; i < total; i += 1) {
+      messages = appendTranscriptMessage(messages, {
+        id: String(i),
+        speaker: "user",
+        text: `mensaje ${i}`,
+        timestamp: i,
+        isFinal: true,
+      });
+    }
+
+    expect(messages).toHaveLength(MAX_TRANSCRIPT_MESSAGES);
+    expect(messages[0].text).toBe("mensaje 5");
+    expect(messages[messages.length - 1].text).toBe(`mensaje ${total - 1}`);
   });
 });
 

@@ -5,6 +5,18 @@ export interface LiveCaption {
   text: string;
 }
 
+export const MAX_TRANSCRIPT_MESSAGES = 300;
+
+export function appendTranscriptMessage(
+  prev: TranscriptMessage[],
+  message: TranscriptMessage
+): TranscriptMessage[] {
+  const next = [...prev, message];
+  return next.length > MAX_TRANSCRIPT_MESSAGES
+    ? next.slice(-MAX_TRANSCRIPT_MESSAGES)
+    : next;
+}
+
 export function appendTranscriptChunk(
   prev: TranscriptMessage[],
   speaker: "user" | "tutor",
@@ -23,16 +35,13 @@ export function appendTranscriptChunk(
     return updated;
   }
 
-  return [
-    ...prev,
-    {
-      id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
-      speaker,
-      text: chunkText,
-      timestamp: now,
-      isFinal: false,
-    },
-  ];
+  return appendTranscriptMessage(prev, {
+    id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+    speaker,
+    text: chunkText,
+    timestamp: now,
+    isFinal: false,
+  });
 }
 
 export function updateLiveCaption(

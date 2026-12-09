@@ -16,6 +16,10 @@ const EXPECTED_AVATAR_BY_PERSONA: Record<string, string> = {
   sebastian: "/avatars/sebastian.vrm",
 };
 
+const EXPECTED_IMAGE_BY_PERSONA: Record<string, string> = {
+  edwin: "/avatars/edwin.webp",
+};
+
 describe("TUTOR_PERSONAS", () => {
   it("has unique ids", () => {
     const ids = TUTOR_PERSONAS.map((persona) => persona.id);
@@ -29,20 +33,29 @@ describe("TUTOR_PERSONAS", () => {
     }
   });
 
-  it("uses a distinct 3D model per persona and no portrait images", () => {
-    const modelUrls = new Set<string>();
+  it("gives every persona exactly one distinct avatar asset", () => {
+    const assetUrls = new Set<string>();
 
     for (const persona of TUTOR_PERSONAS) {
-      const url = persona.avatarModelUrl;
-      if (!url) throw new Error(`Missing avatarModelUrl for ${persona.id}`);
+      const modelUrl = persona.avatarModelUrl;
+      const imageUrl = persona.avatarImageUrl;
+      expect(Boolean(modelUrl) !== Boolean(imageUrl)).toBe(true);
 
-      expect(url).toBe(EXPECTED_AVATAR_BY_PERSONA[persona.id]);
+      const url = (modelUrl ?? imageUrl) as string;
       expect(existsSync(resolve("public", url.replace(/^\//, "")))).toBe(true);
+
+      if (modelUrl) {
+        expect(modelUrl).toBe(EXPECTED_AVATAR_BY_PERSONA[persona.id]);
+      } else {
+        expect(imageUrl).toBe(EXPECTED_IMAGE_BY_PERSONA[persona.id]);
+      }
+
       expect(persona).not.toHaveProperty("avatarUrl");
-      modelUrls.add(url);
+      expect(assetUrls.has(url)).toBe(false);
+      assetUrls.add(url);
     }
 
-    expect(modelUrls.size).toBe(TUTOR_PERSONAS.length);
+    expect(assetUrls.size).toBe(TUTOR_PERSONAS.length);
   });
 
   it("has the content required to render a full persona", () => {
