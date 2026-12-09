@@ -4,6 +4,8 @@ Tutor virtual multimodal en tiempo real: voz, cámara y pantalla con Gemini Live
 
 El estudiante habla o escribe; Gemini Live responde con audio, mientras el avatar mueve la boca, parpadea y reacciona. La transcripción muestra las fórmulas en LaTeX y el código formateado.
 
+![](https://rpatechnologies.es/wp-content/uploads/2025/02/55c9c927-36d9-4963-afef-676a2324b711.webp)
+
 ## Funcionalidades
 
 - Conversación por voz con Gemini Live y corte natural de turno.
