@@ -163,6 +163,7 @@ server.ts        Entrypoint de Express, WebSocket y Gemini Live
 server/          Configuración de lección y protocolo testeables
 tests/           Pruebas unitarias e integración con Vitest
 public/avatars/  modelos VRM, retrato 2D y licencias
+ROADMAP.md       Trabajo pendiente y decisiones abiertas
 ```
 
 ## Notas
@@ -173,6 +174,16 @@ public/avatars/  modelos VRM, retrato 2D y licencias
 - La transcripción conserva los últimos 300 mensajes para acotar memoria.
 - El canal `/ws/live` solo acepta orígenes del mismo host o de `APP_URL`, limita los mensajes a 2 MB y a 10 conexiones simultáneas, y descarta clientes inactivos con ping/pong.
 - Para desplegar, configura `GEMINI_API_KEY` en el proveedor y sirve el build con `npm start`.
+
+## Roadmap
+
+El trabajo pendiente y las decisiones abiertas están en [ROADMAP.md](./ROADMAP.md). Resumen:
+
+- **Avatar de Edwin**: VRM de calidad o vídeo fotorrealista con LiveAvatar.
+- **Seguridad**: autenticación, TLS, cuotas por usuario y observabilidad.
+- **Sesión Gemini**: `GoAway`, resumption transparente y prueba E2E real.
+- **Rendimiento**: compresión de VRM, peso de assets y calidad adaptativa.
+- **Deuda menor**: endpoints/código sin uso y clasificación de dependencias.
 
 ## Licencia
 
